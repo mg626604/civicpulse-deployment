@@ -1,0 +1,30 @@
+app = "civicpulse-manik"
+primary_region = "sin"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  DATABASE_URL = "sqlite:////data/civicpulse.db"
+  IMAGE_STORAGE_DIR = "/data/uploads"
+  ADMIN_COOKIE_SECURE = "true"
+  JWT_EXPIRE_MINUTES = "60"
+  MAX_IMAGE_BYTES = "10485760"
+
+[[mounts]]
+  source = "civicpulse_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 1
+
+[[http_service.checks]]
+  interval = "15s"
+  timeout = "10s"
+  grace_period = "30s"
+  method = "GET"
+  path = "/api/health"
