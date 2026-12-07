@@ -1,0 +1,38 @@
+services:
+  - type: web
+    name: civicpulse
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    disk:
+      name: civicpulse-uploads
+      mountPath: /app/uploads
+      sizeGB: 1
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: civicpulse-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MOBILE_API_TOKEN
+        generateValue: true
+      - key: JWT_EXPIRE_MINUTES
+        value: 60
+      - key: ADMIN_COOKIE_SECURE
+        value: true
+      - key: ALLOWED_ORIGINS
+        value: ""
+      - key: IMAGE_STORAGE_DIR
+        value: /app/uploads
+      - key: MAX_IMAGE_BYTES
+        value: 10485760
+      - key: ADMIN_INITIAL_EMAIL
+        sync: false
+      - key: ADMIN_INITIAL_PASSWORD
+        sync: false
+
+databases:
+  - name: civicpulse-db
+    databaseName: civicpulse
+    user: civicpulse
