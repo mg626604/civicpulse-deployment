@@ -10,6 +10,8 @@ Phase 1 connects an existing pothole-detection mobile app to a FastAPI service, 
 - **Security behavior:** mobile upload uses a server-configured bearer token (not a caller-supplied identity); admin routes and images require a valid admin session. Admin accounts are created only with a backend CLI; no public registration exists.
 - **Replacement Flutter client:** [`mobile_replacement`](./mobile_replacement/README.md) is a separate camera-only app that reuses the TFLite model extracted from the supplied APK and submits captures to the FastAPI endpoint. It is not the original signed APK or recovered original Flutter source; the original APK is unchanged.
 
+For teammate onboarding, local setup, validation commands, and collaboration guidance, see [`CONTRIBUTING.md`](./CONTRIBUTING.md).
+
 ## Requirements
 
 - Node.js 20+ and npm.
