@@ -36,8 +36,17 @@ type Report = {
   status: ReportStatus;
   created_at: string;
   updated_at: string;
+  assigned_worker_id: string | null;
+  resolution_image_url: string;
+  resolution_latitude: number | null;
+  resolution_longitude: number | null;
+  resolution_gps_accuracy: number | null;
+  resolved_at: string | null;
+  resolution_distance_m: number | null;
+  resolution_allowed_radius_m: number | null;
   image_url: string;
 };
+type Worker = { worker_id: string; email: string; name: string };
 type Summary = { total: number; submitted: number; in_progress: number; resolved: number };
 type Admin = { email: string };
 type Page = "Overview" | "Pothole reports" | "Map";
@@ -45,6 +54,13 @@ type Page = "Overview" | "Pothole reports" | "Map";
 const EMPTY_SUMMARY: Summary = { total: 0, submitted: 0, in_progress: 0, resolved: 0 };
 const DEFAULT_CENTER: LatLngExpression = [20, 0];
 const API_BASE = "/api";
+type CitizenReport = {
+  report_id: string;
+  status: ReportStatus;
+  submitted_at: string;
+  resolved_at: string | null;
+  resolution_image_available: boolean;
+};
 
 async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
@@ -63,8 +79,43 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 
+function ResolutionImage({ report, className = "" }: { report: Report; className?: string }) {
+  const [imageUrl, setImageUrl] = useState("");
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl: string | null = null;
+    if (!report.resolution_image_url) return () => { active = false; };
+    fetch(report.resolution_image_url, { credentials: "same-origin" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Unable to load worker proof image");
+        return response.blob();
+      })
+      .then((blob) => {
+        if (!active) return;
+        objectUrl = URL.createObjectURL(blob);
+        setImageUrl(objectUrl);
+      })
+      .catch(() => { if (active) setError(true); });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [report.resolution_image_url]);
+
+  if (error) return <div className={`photo-placeholder ${className}`}><Construction size={22} /><span>Worker proof unavailable</span></div>;
+  if (!imageUrl) return <div className={`photo-placeholder ${className}`}><span className="image-spinner" />Loading proof photo…</div>;
+  return <img className={className} src={imageUrl} alt={`Worker resolution proof for report ${report.report_id}`} />;
+}
+
 function formatTime(value: string): string {
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+  const withTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) ? value : `${value}Z`;
+  return new Intl.DateTimeFormat("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Kolkata",
+  }).format(new Date(withTimezone));
 }
 
 function formatRelativeTime(value: string): string {
@@ -145,10 +196,11 @@ function ReportsMap({ reports, selected, onSelect }: { reports: Report[]; select
   );
 }
 
-function App() {
+function AdminApp() {
   const [admin, setAdmin] = useState<Admin | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [reports, setReports] = useState<Report[]>([]);
+  const [workers, setWorkers] = useState<Worker[]>([]);
   const [summary, setSummary] = useState(EMPTY_SUMMARY);
   const [selected, setSelected] = useState<Report | null>(null);
   const [page, setPage] = useState<Page>("Overview");
@@ -172,12 +224,14 @@ function App() {
     else setLoading(true);
     setError("");
     try {
-      const [reportData, summaryData] = await Promise.all([
+      const [reportData, summaryData, workerData] = await Promise.all([
         apiRequest<Report[]>("/reports"),
         apiRequest<Summary>("/admin/dashboard"),
+        apiRequest<Worker[]>("/admin/workers"),
       ]);
       setReports(reportData);
       setSummary(summaryData);
+      setWorkers(workerData);
       setSelected((previous) => previous ? reportData.find((report) => report.report_id === previous.report_id) ?? null : null);
     } catch (requestError) {
       const message = requestError instanceof Error ? requestError.message : "Unable to load reports";
@@ -248,6 +302,24 @@ function App() {
     }
   };
 
+  const assignWorker = async (report: Report, workerId: string) => {
+    setError("");
+    try {
+      const updated = await apiRequest<Report>(`/admin/reports/${report.report_id}/assignment`, {
+        method: "PATCH",
+        body: JSON.stringify({ worker_id: workerId }),
+      });
+      setReports((current) => current.map((item) => item.report_id === updated.report_id ? updated : item));
+      setSelected(updated);
+      const counts = await apiRequest<Summary>("/admin/dashboard");
+      setSummary(counts);
+      const worker = workers.find((item) => item.worker_id === workerId);
+      notify(worker ? `${report.report_id} assigned to ${worker.name}.` : `${report.report_id} assigned.`);
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Worker assignment failed");
+    }
+  };
+
   const updateStatus = async (report: Report, nextStatus: ReportStatus) => {
     setError("");
     try {
@@ -280,6 +352,7 @@ function App() {
         <button className="primary-button login-submit" disabled={loading}>{loading ? "Signing in…" : "Sign in securely"} {!loading && <ArrowRight size={15} />}</button>
       </form>
       <div className="login-security"><ShieldCheck size={15} /><span>Protected admin access · Accounts are provisioned by your system administrator</span></div>
+      <p className="login-citizen-link">Already submitted a report? <a href="/check">Check its status</a></p>
     </section>
   </div>;
 
@@ -355,7 +428,7 @@ function App() {
           <div className="table-footer"><span>Showing {filtered.length} of {reports.length} reports</span><span>Auto-refreshes every 15 seconds</span></div>
         </section>}
 
-        <footer className="footer"><span>© 2026 CivicPulse <span className="footer-sep">·</span> Phase 1 operations</span><span><a href="/docs" target="_blank" rel="noreferrer">API documentation <ArrowRight size={11} /></a><span>Admin access only</span></span></footer>
+        <footer className="footer"><span>© 2026 CivicPulse <span className="footer-sep">·</span> Phase 1 operations</span><span><a href="/check">Citizen status check</a><a href="/docs" target="_blank" rel="noreferrer">API documentation <ArrowRight size={11} /></a><span>Admin access only</span></span></footer>
       </div>
     </main>
 
@@ -373,7 +446,34 @@ function App() {
           <div><small>CAPTURED AT</small><strong>{formatTime(selected.captured_at)}</strong></div>
           <div><small>UPLOADED AT</small><strong>{formatTime(selected.uploaded_at)}</strong></div>
         </div>
-        <div className="drawer-actions"><label htmlFor="status-select">Manage report status</label><select id="status-select" value={selected.status} onChange={(event) => void updateStatus(selected, event.target.value as ReportStatus)}><option>Submitted</option><option>In Progress</option><option>Resolved</option></select><button className="primary-button" onClick={() => { setPage("Map"); setSelected(selected); }}>Locate report on map <MapPin size={15} /></button></div>
+        <div className="detail-section resolution-detail">
+          <h3>Worker resolution evidence</h3>
+          {selected.resolution_image_url ? <>
+            <ResolutionImage report={selected} className="detail-resolution-photo" />
+            <p><ShieldCheck size={15} /> Location-verified proof received</p>
+            <div className="resolution-meta">
+              <span><small>RESOLUTION GPS</small><strong>{selected.resolution_latitude?.toFixed(7)}, {selected.resolution_longitude?.toFixed(7)}</strong></span>
+              <span><small>GPS ACCURACY</small><strong>{selected.resolution_gps_accuracy?.toFixed(1)} m</strong></span>
+              <span><small>CAPTURED AT</small><strong>{selected.resolved_at ? formatTime(selected.resolved_at) : "Not recorded"}</strong></span>
+              <span><small>REPORT-TO-FIX DISTANCE</small><strong>{selected.resolution_distance_m === null ? "Not recorded" : `${selected.resolution_distance_m.toFixed(1)} m`}</strong></span>
+              <span><small>ALLOWED MATCH RADIUS</small><strong>{selected.resolution_allowed_radius_m === null ? "Not recorded" : `${selected.resolution_allowed_radius_m.toFixed(1)} m`}</strong></span>
+            </div>
+            {selected.resolution_distance_m !== null && selected.resolution_allowed_radius_m !== null && <div className={`location-match ${selected.resolution_distance_m <= selected.resolution_allowed_radius_m ? "match-ok" : "match-error"}`}>
+              {selected.resolution_distance_m <= selected.resolution_allowed_radius_m ? "GPS match verified" : "GPS match outside allowed radius"}
+            </div>}
+          </> : <p>No worker proof has been submitted. Reports cannot be marked resolved until location-verified photo evidence is received.</p>}
+        </div>
+        <div className="drawer-actions">
+          <label htmlFor="worker-select">Assign field worker</label>
+          <select id="worker-select" value={selected.assigned_worker_id ?? ""} onChange={(event) => { if (event.target.value) void assignWorker(selected, event.target.value); }}>
+            <option value="">Select a worker</option>
+            {workers.map((worker) => <option key={worker.worker_id} value={worker.worker_id}>{worker.name} · {worker.email}</option>)}
+          </select>
+          <label htmlFor="status-select">Manage report status</label>
+          <select id="status-select" value={selected.status} onChange={(event) => void updateStatus(selected, event.target.value as ReportStatus)}><option>Submitted</option><option>In Progress</option><option value="Resolved" disabled={!selected.resolution_image_url}>Resolved</option></select>
+          {!selected.resolution_image_url && selected.status !== "Resolved" && <small className="status-help">A field worker must submit an on-site proof photo before resolution.</small>}
+          <button className="primary-button" onClick={() => { setPage("Map"); setSelected(selected); }}>Locate report on map <MapPin size={15} /></button>
+        </div>
       </aside>
     </div>}
     {toast && <div className="toast"><Check size={16} />{toast}</div>}
@@ -387,6 +487,103 @@ function Metric({ icon, label, value, accent }: { icon: ReactNode; label: string
 function StatusBadge({ status }: { status: ReportStatus }) {
   const marker = status === "Submitted" ? "review" : status === "In Progress" ? "assigned" : "resolved";
   return <span className={`status-badge status-${marker}`}><i />{status}</span>;
+}
+
+function CitizenStatusPage() {
+  const [reportId, setReportId] = useState("");
+  const [receiptToken, setReceiptToken] = useState("");
+  const [report, setReport] = useState<CitizenReport | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [proofUrl, setProofUrl] = useState("");
+  const [proofError, setProofError] = useState(false);
+
+  const checkReport = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setLoading(true);
+    setError("");
+    setReport(null);
+    setProofUrl("");
+    setProofError(false);
+    try {
+      const response = await fetch(`${API_BASE}/citizen/reports/${encodeURIComponent(reportId.trim())}`, {
+        headers: { Authorization: `Bearer ${receiptToken.trim()}` },
+        credentials: "omit",
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null) as { detail?: string } | null;
+        throw new Error(body?.detail ?? "Unable to check this receipt.");
+      }
+      setReport(await response.json() as CitizenReport);
+    } catch {
+      setError("We couldn't verify that report and private receipt code. Check both values and try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!report?.resolution_image_available || !receiptToken.trim()) return;
+    let active = true;
+    let objectUrl: string | null = null;
+    fetch(`${API_BASE}/citizen/reports/${encodeURIComponent(report.report_id)}/resolution-image`, {
+      headers: { Authorization: `Bearer ${receiptToken.trim()}` },
+      credentials: "omit",
+      cache: "no-store",
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Resolution photo unavailable");
+        return response.blob();
+      })
+      .then((blob) => {
+        if (!active) return;
+        objectUrl = URL.createObjectURL(blob);
+        setProofUrl(objectUrl);
+      })
+      .catch(() => { if (active) setProofError(true); });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [report, receiptToken]);
+
+  return <main className="citizen-page">
+    <header className="citizen-header">
+      <a className="brand login-logo" href="/"><span className="brand-mark"><Signal size={19} strokeWidth={2.6} /></span><span>Civic<span className="brand-light">Pulse</span></span></a>
+      <span className="citizen-private"><ShieldCheck size={15} /> Private receipt access</span>
+    </header>
+    <section className="citizen-card">
+      <div className="eyebrow"><span className="live-dot" /> CITIZEN REPORT TRACKING</div>
+      <h1>Check a report</h1>
+      <p className="citizen-intro">Enter the ticket number and private receipt code shown after submission to view its latest status and, when available, the worker’s resolution photo.</p>
+      <form className="citizen-form" onSubmit={(event) => void checkReport(event)}>
+        <label>Ticket number<input required value={reportId} onChange={(event) => setReportId(event.target.value)} placeholder="Report ID from your receipt" autoComplete="off" /></label>
+        <label>Private receipt code<input required type="password" value={receiptToken} onChange={(event) => setReceiptToken(event.target.value)} placeholder="64-character private code" autoComplete="off" /></label>
+        {error && <div className="error-banner" role="alert">{error}</div>}
+        <button className="primary-button" disabled={loading}>{loading ? "Checking securely…" : "Check report status"} <ArrowRight size={15} /></button>
+      </form>
+      {report && <section className="citizen-result" aria-live="polite">
+        <div className="citizen-result-heading"><div><small>REPORT STATUS</small><h2>{report.status}</h2></div><StatusBadge status={report.status} /></div>
+        <p>Submitted {formatTime(report.submitted_at)}</p>
+        {report.status === "Resolved" && report.resolved_at && <p>Resolved {formatTime(report.resolved_at)}</p>}
+        {report.status !== "Resolved" && <div className="citizen-progress"><Clock3 size={16} /> This report is being processed. Check again later for updates.</div>}
+        {report.resolution_image_available && (proofUrl
+          ? <img className="citizen-proof-photo" src={proofUrl} alt="Worker's resolution photo" />
+          : proofError
+            ? <div className="photo-placeholder">Resolution photo is temporarily unavailable.</div>
+            : <div className="photo-placeholder"><span className="image-spinner" />Loading resolution photo…</div>)}
+      </section>}
+      <p className="citizen-security"><ShieldCheck size={15} /> Your receipt code only provides citizen status and proof-photo access. It does not grant operator or worker access. Keep it private.</p>
+    </section>
+    <footer className="citizen-footer">CivicPulse · Citizen report tracking</footer>
+  </main>;
+}
+
+function App() {
+  return window.location.pathname.replace(/\/+$/, "") === "/check"
+    ? <CitizenStatusPage />
+    : <AdminApp />;
 }
 
 export default App;

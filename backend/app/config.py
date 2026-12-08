@@ -15,6 +15,12 @@ class Settings(BaseSettings):
     max_image_bytes: int = 10 * 1024 * 1024
     admin_initial_email: str = ""
     admin_initial_password: str = ""
+    worker_initial_email: str = ""
+    worker_initial_password: str = ""
+    worker2_initial_email: str = ""
+    worker2_initial_password: str = ""
+    worker_resolution_radius_m: float = 25
+    sync_secret: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 

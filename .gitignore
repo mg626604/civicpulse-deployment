@@ -10,6 +10,7 @@ backend/.pytest_cache/
 backend/uploads/
 backend/civicpulse-dev.db*
 backend/phase1-smoke*
+CivicPulseWorker.apk
 __pycache__/
 *.py[cod]
 *.tsbuildinfo

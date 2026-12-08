@@ -21,14 +21,10 @@ subprojects {
 subprojects {
     tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
         compilerOptions.jvmTarget.set(
-            if (
-                project.name == "app" ||
-                project.name == "camera_android_camerax" ||
-                project.name == "package_info_plus"
-            ) {
-                org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
-            } else {
+            if (project.name == "tflite_flutter") {
                 org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11
+            } else {
+                org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
             },
         )
     }

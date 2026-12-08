@@ -27,6 +27,17 @@ class AdminUser(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
 
+class Worker(Base):
+    __tablename__ = "workers"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    password_hash: Mapped[str] = mapped_column(String(255))
+    active: Mapped[bool] = mapped_column(default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
 class PotholeReport(Base):
     __tablename__ = "pothole_reports"
     __table_args__ = (
@@ -56,3 +67,12 @@ class PotholeReport(Base):
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+    assigned_worker_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    resolution_image_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    resolution_latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    resolution_longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    resolution_gps_accuracy: Mapped[float | None] = mapped_column(Float, nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    citizen_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    resolution_distance_m: Mapped[float | None] = mapped_column(Float, nullable=True)
+    resolution_allowed_radius_m: Mapped[float | None] = mapped_column(Float, nullable=True)

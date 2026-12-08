@@ -31,6 +31,18 @@ services:
         sync: false
       - key: ADMIN_INITIAL_PASSWORD
         sync: false
+      - key: WORKER_INITIAL_EMAIL
+        sync: false
+      - key: WORKER_INITIAL_PASSWORD
+        sync: false
+      - key: WORKER2_INITIAL_EMAIL
+        sync: false
+      - key: WORKER2_INITIAL_PASSWORD
+        sync: false
+      - key: WORKER_RESOLUTION_RADIUS_M
+        value: 25
+      - key: SYNC_SECRET
+        sync: false
 
 databases:
   - name: civicpulse-db

@@ -11,9 +11,10 @@ The APK identified as package `com.civicpulse.civic_pulse`, version `1.0.0`, tar
 - Requires at least 70% confidence before enabling reporting.
 - Requests a current device GPS fix and records reported accuracy in metres.
 - Requires GPS accuracy of 50 metres or better; the threshold is in `lib/main.dart`.
-- Uploads the captured JPEG plus timestamps, confidence, model ID, and a stable UUID `device_report_id` to `POST /api/mobile/reports`.
-- Shows upload progress, server ticket ID, clear permission/network/validation errors, and disables repeated submissions while a request is in flight.
-- Reuses the same device report ID on retry. The server idempotently returns the existing report for an identical upload, and rejects a conflicting reuse.
+- Uploads the captured JPEG plus timestamps, confidence, model ID, stable UUID `device_report_id`, and a securely generated 256-bit citizen receipt code to `POST /api/mobile/reports`.
+- Shows upload progress, server ticket ID, private receipt code, clear permission/network/validation errors, and disables repeated submissions while a request is in flight.
+- Reuses the same device report ID and receipt code on retry. The server idempotently returns the existing report only when the upload and receipt code both match, and rejects conflicting reuse.
+- Lets citizens use the ticket ID and private receipt code at `/check` on the CivicPulse website to see status and the worker's resolution photo; the receipt code is not an admin or worker credential.
 - Never uploads from the gallery or when model confidence is below threshold.
 
 The original Flutter source and its internal upload implementation were not present in the workspace; the APK contained only compiled Flutter AOT, the TFLite asset, and Firebase-related symbols. This app therefore **rebuilds the camera/inference UI** around the packaged model; it does not preserve the original UI or guarantee exact inference parity.
@@ -78,7 +79,8 @@ Build variables embedded in an APK can be extracted. The shared bearer token is 
 2. Build/install this separate app with the API URL and matching development mobile token configured.
 3. Use a physical phone. Grant camera and fine-location permissions, enable location services, and capture a known pothole.
 4. Confirm a detection below 70% cannot submit. Confirm accepted detections obtain an actual GPS reading and poor accuracy requires retry.
-5. Submit and verify the app receives a report ID, then sign in to the website and verify the exact uploaded photo, GPS coordinates, accuracy, and marker.
-6. Change status in the website, reload, and confirm persistence.
+5. Submit and verify the app receives a report ID and receipt code. Open `/check` on the website, enter both, and confirm the citizen-safe status is shown.
+6. Assign a worker, resolve the report with a proof photo at the report location, and verify the operator sees the image, coordinates, GPS accuracy, capture time, measured distance, and allowed match radius.
+7. Recheck the report at `/check` and confirm the resolved status and proof photo are available; confirm the receipt code cannot access the admin or worker APIs.
 
 Automated `flutter test` verifies the 70% confidence boundary and output-plane selection. `flutter analyze` checks the Dart sources. Neither replaces testing the rebuilt app on an actual Android phone.

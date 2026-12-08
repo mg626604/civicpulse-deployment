@@ -299,3 +299,47 @@ tbody tr:hover, tbody tr.row-selected { background: #f7fbfa; }
   .signed-in { max-width: 124px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 8px; padding: 7px; }
   .table-photo { width: 35px; height: 33px; }
 }
+
+.citizen-page { min-height: 100vh; padding: 22px 18px 34px; background: radial-gradient(ellipse at 50% 0, #e8f4f1 0, #f5f7f8 55%); }
+.citizen-header { max-width: 980px; display: flex; align-items: center; justify-content: space-between; margin: 0 auto 34px; }
+.citizen-header .brand { padding: 0; }
+.citizen-private { display: inline-flex; align-items: center; gap: 6px; color: #438174; font-size: 10px; font-weight: 600; }
+.citizen-card { width: min(540px, 100%); margin: 0 auto; padding: 30px; border: 1px solid #e6eceb; border-radius: 12px; background: #fff; box-shadow: 0 12px 35px #1830440d; }
+.citizen-card h1 { margin: 12px 0 7px; }
+.citizen-intro { margin: 0 0 22px; color: #77868d; font-size: 11px; line-height: 1.65; }
+.citizen-form { display: grid; gap: 14px; }
+.citizen-form label { display: grid; gap: 6px; color: #526772; font-size: 10px; font-weight: 600; }
+.citizen-form input { width: 100%; height: 40px; padding: 0 11px; border: 1px solid #e1e7e7; border-radius: 6px; outline: 0; color: #344955; background: #fff; font-size: 10px; }
+.citizen-form input:focus { border-color: #70afa6; box-shadow: 0 0 0 3px #21877c13; }
+.citizen-form .primary-button { justify-content: center; min-height: 40px; margin-top: 2px; }
+.citizen-security { display: flex; align-items: flex-start; gap: 7px; padding-top: 15px; margin: 20px 0 0; border-top: 1px solid #edf0f0; color: #84938f; font-size: 9px; line-height: 1.55; }
+.citizen-security svg { flex: 0 0 auto; color: #459480; }
+.citizen-result { padding: 16px; margin-top: 21px; border: 1px solid #e7eeec; border-radius: 8px; background: #fbfdfc; }
+.citizen-result-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.citizen-result-heading small, .resolution-meta small { color: #97a4a8; font-size: 8px; letter-spacing: .55px; }
+.citizen-result-heading h2 { margin: 4px 0 0; color: #263f4c; font: 700 18px Manrope, sans-serif; }
+.citizen-result > p { margin: 12px 0 0; color: #71818a; font-size: 10px; }
+.citizen-progress { display: flex; align-items: center; gap: 7px; padding: 10px; margin-top: 13px; border-radius: 6px; color: #866f4a; background: #fff7e9; font-size: 9px; line-height: 1.45; }
+.citizen-proof-photo { width: 100%; max-height: 350px; display: block; margin-top: 15px; object-fit: cover; border: 1px solid #e5eaea; border-radius: 7px; }
+.citizen-result .photo-placeholder { min-height: 120px; margin-top: 15px; border-radius: 7px; }
+.citizen-footer { margin: 22px auto 0; color: #96a2a4; text-align: center; font-size: 9px; }
+.login-citizen-link { margin: 14px 0 0; color: #89979b; text-align: center; font-size: 9px; }
+.login-citizen-link a { color: #208f83; font-weight: 700; text-decoration: none; }
+.detail-resolution-photo { width: 100%; min-height: 135px; max-height: 210px; display: block; margin: 9px 0 12px; object-fit: cover; border: 1px solid #e9eeee; border-radius: 7px; background: #f1f4f3; }
+.detail-resolution-photo.photo-placeholder { min-height: 115px; }
+.resolution-detail { padding-top: 13px; }
+.resolution-detail > p { align-items: flex-start; margin-top: 8px; line-height: 1.5; }
+.resolution-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 9px; margin-top: 12px; }
+.resolution-meta > span { display: grid; gap: 4px; min-width: 0; }
+.resolution-meta strong { overflow-wrap: anywhere; color: #425762; font-size: 9px; font-weight: 600; }
+.location-match { padding: 8px 9px; margin-top: 12px; border-radius: 5px; font-size: 9px; font-weight: 700; }
+.location-match.match-ok { color: #287c61; background: #eaf6ef; }
+.location-match.match-error { color: #a64c40; background: #fff0ed; }
+.status-help { color: #8a969b; font-size: 8px; line-height: 1.5; }
+
+@media (max-width: 580px) {
+  .citizen-page { padding: 18px 13px 28px; }
+  .citizen-header { margin-bottom: 25px; }
+  .citizen-private { font-size: 8px; }
+  .citizen-card { padding: 23px 19px; }
+}

@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import 'services/civicpulse_api.dart';
@@ -12,6 +14,14 @@ import 'services/pothole_detector.dart';
 const Color _navy = Color(0xFF173347);
 const Color _teal = Color(0xFF188B7F);
 const double _minimumGpsAccuracyMetres = 50;
+
+String _newCitizenToken() {
+  final random = Random.secure();
+  return List.generate(
+    32,
+    (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ).join();
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -40,7 +50,256 @@ class CivicPulseMobileApp extends StatelessWidget {
           elevation: 0,
         ),
       ),
-      home: const ReportCaptureScreen(),
+      home: const RoleShell(),
+    );
+  }
+}
+
+class RoleShell extends StatefulWidget {
+  const RoleShell({super.key});
+
+  @override
+  State<RoleShell> createState() => _RoleShellState();
+}
+
+class _RoleShellState extends State<RoleShell> {
+  int _index = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: IndexedStack(index: _index, children: const [ReportCaptureScreen(), WorkerScreen()]),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _index,
+        onDestinationSelected: (index) => setState(() => _index = index),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.add_a_photo_outlined), label: 'Citizen report'),
+          NavigationDestination(icon: Icon(Icons.engineering_outlined), label: 'Field worker'),
+        ],
+      ),
+    );
+  }
+}
+
+class WorkerScreen extends StatefulWidget {
+  const WorkerScreen({super.key});
+
+  @override
+  State<WorkerScreen> createState() => _WorkerScreenState();
+}
+
+class _WorkerScreenState extends State<WorkerScreen> {
+  final CivicPulseApi _api = CivicPulseApi();
+  final TextEditingController _email = TextEditingController();
+  final TextEditingController _password = TextEditingController();
+  WorkerSession? _session;
+  List<WorkerTicket> _tickets = [];
+  WorkerTicket? _selected;
+  CameraController? _camera;
+  bool _loading = false;
+  bool _capturing = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_restoreSession());
+  }
+
+  Future<void> _restoreSession() async {
+    final preferences = await SharedPreferences.getInstance();
+    final accessToken = preferences.getString('worker_access_token');
+    final workerId = preferences.getString('worker_id');
+    final email = preferences.getString('worker_email');
+    final name = preferences.getString('worker_name');
+    if (!mounted || accessToken == null || workerId == null || email == null || name == null) return;
+    setState(() {
+      _session = WorkerSession(workerId: workerId, email: email, name: name, accessToken: accessToken);
+    });
+    await _refreshTickets();
+  }
+
+  Future<void> _saveSession(WorkerSession session) async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString('worker_access_token', session.accessToken);
+    await preferences.setString('worker_id', session.workerId);
+    await preferences.setString('worker_email', session.email);
+    await preferences.setString('worker_name', session.name);
+  }
+
+  Future<void> _logout() async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.remove('worker_access_token');
+    await preferences.remove('worker_id');
+    await preferences.remove('worker_email');
+    await preferences.remove('worker_name');
+    if (!mounted) return;
+    setState(() {
+      _session = null;
+      _tickets = [];
+      _selected = null;
+      _error = null;
+    });
+  }
+
+  Future<void> _initializeCamera() async {
+    try {
+      final cameras = await availableCameras();
+      if (cameras.isEmpty) throw Exception('No camera is available');
+      final back = cameras.where((camera) => camera.lensDirection == CameraLensDirection.back);
+      final controller = CameraController(back.isNotEmpty ? back.first : cameras.first, ResolutionPreset.high, enableAudio: false);
+      await controller.initialize();
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
+      setState(() => _camera = controller);
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = 'Camera is not ready. Enable camera permission in Android settings, then open the ticket again.';
+        });
+      }
+    }
+  }
+
+  Future<void> _login() async {
+    setState(() { _loading = true; _error = null; });
+    try {
+      final session = await _api.workerLogin(email: _email.text.trim(), password: _password.text);
+      if (!mounted) return;
+      await _saveSession(session);
+      setState(() => _session = session);
+      await _refreshTickets();
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _refreshTickets() async {
+    final session = _session;
+    if (session == null) return;
+    setState(() { _loading = true; _error = null; });
+    try {
+      final tickets = await _api.getWorkerTickets(session.accessToken);
+      if (mounted) setState(() => _tickets = tickets);
+    } catch (error) {
+      if (mounted) {
+        final message = error.toString().toLowerCase();
+        if (message.contains('expired') || message.contains('authentication') || message.contains('session') || message.contains('unavailable')) {
+          await _logout();
+        } else {
+          setState(() => _error = error.toString());
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _ensureCamera() async {
+    if (_camera?.value.isInitialized == true) return;
+    setState(() { _error = null; });
+    await _initializeCamera();
+  }
+
+  Future<void> _completeSelected() async {
+    final session = _session;
+    final selected = _selected;
+    final camera = _camera;
+    if (session == null || selected == null || camera == null || !camera.value.isInitialized || _capturing) return;
+    setState(() { _capturing = true; _error = null; });
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) throw const _LocationIssue('Turn on location services.');
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
+      if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
+        throw const _LocationIssue('Allow location permission to verify the ticket coordinate.');
+      }
+      final position = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.best, timeLimit: Duration(seconds: 25)));
+      if (position.accuracy > 50) throw _LocationIssue('GPS accuracy is ${position.accuracy.toStringAsFixed(1)} m. Move outdoors and retry.');
+      final image = await camera.takePicture();
+      await _api.resolveTicket(
+        accessToken: session.accessToken,
+        reportId: selected.reportId,
+        photo: File(image.path),
+        latitude: position.latitude,
+        longitude: position.longitude,
+        gpsAccuracy: position.accuracy,
+        capturedAt: DateTime.now().toUtc(),
+      );
+      if (!mounted) return;
+      setState(() => _selected = null);
+      await _refreshTickets();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ticket closed successfully.')));
+    } on _LocationIssue catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _capturing = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    final camera = _camera;
+    if (camera != null) unawaited(camera.dispose());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = _session;
+    if (session == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Field worker login')),
+        body: ListView(padding: const EdgeInsets.all(20), children: [
+          const SizedBox(height: 30),
+          TextField(controller: _email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Worker email', border: OutlineInputBorder())),
+          const SizedBox(height: 12),
+          TextField(controller: _password, obscureText: true, decoration: const InputDecoration(labelText: 'Password', border: OutlineInputBorder()), onSubmitted: (_) => _login()),
+          const SizedBox(height: 16),
+          FilledButton(onPressed: _loading ? null : _login, child: Text(_loading ? 'Signing in…' : 'Sign in')),
+          if (_error != null) ...[const SizedBox(height: 12), Text(_error!, style: const TextStyle(color: Colors.red))],
+        ]),
+      );
+    }
+
+    final selected = _selected;
+    return Scaffold(
+      appBar: AppBar(title: Text('Assigned to ${session.name}'), actions: [IconButton(onPressed: _refreshTickets, icon: const Icon(Icons.refresh)), IconButton(onPressed: _logout, tooltip: 'Log out', icon: const Icon(Icons.logout))]),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        if (_error != null) ...[Text(_error!, style: const TextStyle(color: Colors.red)), const SizedBox(height: 10)],
+        if (selected != null) ...[
+          Text('Complete ticket ${selected.reportId}', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 10),
+          if (_camera != null && _camera!.value.isInitialized)
+            ClipRRect(borderRadius: BorderRadius.circular(12), child: AspectRatio(aspectRatio: _camera!.value.aspectRatio, child: CameraPreview(_camera!))),
+          const SizedBox(height: 10),
+          FilledButton.icon(onPressed: _capturing ? null : _completeSelected, icon: const Icon(Icons.verified_outlined), label: Text(_capturing ? 'Verifying…' : 'Capture proof and close ticket')),
+          TextButton(onPressed: _capturing ? null : () => setState(() => _selected = null), child: const Text('Back to tickets')),
+        ] else ...[
+          if (_loading) const Center(child: CircularProgressIndicator()),
+          if (!_loading && _tickets.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 30), child: Text('No open tickets are assigned to you.', textAlign: TextAlign.center)),
+          for (final ticket in _tickets)
+            Card(child: ListTile(
+              leading: const Icon(Icons.construction_outlined, color: _teal),
+              title: Text(ticket.reportId),
+              subtitle: Text('${ticket.latitude.toStringAsFixed(6)}, ${ticket.longitude.toStringAsFixed(6)}\n${ticket.status}'),
+              isThreeLine: true,
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () {
+                setState(() => _selected = ticket);
+                unawaited(_ensureCamera());
+              },
+            )),
+        ],
+      ]),
     );
   }
 }
@@ -62,6 +321,7 @@ class _ReportCaptureScreenState extends State<ReportCaptureScreen>
   File? _photo;
   DateTime? _capturedAt;
   String? _deviceReportId;
+  String? _citizenToken;
   PotholeDetection? _detection;
   Position? _position;
   ReportReceipt? _receipt;
@@ -206,6 +466,7 @@ class _ReportCaptureScreenState extends State<ReportCaptureScreen>
         _photo = photo;
         _capturedAt = capturedAt;
         _deviceReportId = reportId;
+        _citizenToken = _newCitizenToken();
       });
 
       final detection = await _detector.detect(photo);
@@ -328,6 +589,7 @@ class _ReportCaptureScreenState extends State<ReportCaptureScreen>
         capturedAt: capturedAt,
         detectionConfidence: detection.confidence,
         deviceReportId: deviceReportId,
+        receiptToken: _citizenToken!,
         onProgress: (progress) {
           if (mounted) setState(() => _uploadProgress = progress);
         },
@@ -346,6 +608,7 @@ class _ReportCaptureScreenState extends State<ReportCaptureScreen>
       _photo = null;
       _capturedAt = null;
       _deviceReportId = null;
+      _citizenToken = null;
       _detection = null;
       _position = null;
       _receipt = null;
@@ -444,6 +707,22 @@ class _ReportCaptureScreenState extends State<ReportCaptureScreen>
                         '${_receipt!.longitude.toStringAsFixed(6)}\n'
                         'GPS accuracy: ${_receipt!.gpsAccuracy.toStringAsFixed(1)} m',
                     isError: false,
+                  ),
+                  const SizedBox(height: 8),
+                  SelectableText(
+                    'Private receipt code: ${_receipt!.citizenToken}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: _navy,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Keep this code private. On the CivicPulse website, open “Check a report” and enter it with the ticket number to see status and the resolution photo.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: const Color(0xFF71818A),
+                      height: 1.4,
+                    ),
                   ),
                 ],
                 if (_uploading) ...[
