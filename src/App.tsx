@@ -342,6 +342,11 @@ function AdminApp() {
   if (!admin) return <div className="login-page">
     <section className="login-card">
       <a className="brand login-logo" href="#"><span className="brand-mark"><Signal size={19} strokeWidth={2.6} /></span><span>Civic<span className="brand-light">Pulse</span></span></a>
+      <a className="citizen-access-card" href="/check">
+        <span className="citizen-access-icon"><ClipboardList size={18} /></span>
+        <span><strong>Track a submitted report</strong><small>Check its progress with your ticket number and receipt code. No login required.</small></span>
+        <ArrowRight size={17} />
+      </a>
       <div className="eyebrow"><span className="live-dot" /> PHASE 1 · ADMIN ACCESS</div>
       <h1>Welcome back</h1>
       <p className="login-subtitle">Sign in to review pothole reports from the CivicPulse mobile app.</p>
@@ -352,7 +357,7 @@ function AdminApp() {
         <button className="primary-button login-submit" disabled={loading}>{loading ? "Signing in…" : "Sign in securely"} {!loading && <ArrowRight size={15} />}</button>
       </form>
       <div className="login-security"><ShieldCheck size={15} /><span>Protected admin access · Accounts are provisioned by your system administrator</span></div>
-      <p className="login-citizen-link">Already submitted a report? <a href="/check">Check its status</a></p>
+      <p className="login-citizen-link">Operator or worker? Sign in above to manage reports.</p>
     </section>
   </div>;
 
@@ -551,7 +556,10 @@ function CitizenStatusPage() {
   return <main className="citizen-page">
     <header className="citizen-header">
       <a className="brand login-logo" href="/"><span className="brand-mark"><Signal size={19} strokeWidth={2.6} /></span><span>Civic<span className="brand-light">Pulse</span></span></a>
-      <span className="citizen-private"><ShieldCheck size={15} /> Private receipt access</span>
+      <div className="citizen-header-actions">
+        <span className="citizen-private"><ShieldCheck size={15} /> Private receipt access</span>
+        <a className="citizen-login-link" href="/"><LogIn size={14} /> Back to login</a>
+      </div>
     </header>
     <section className="citizen-card">
       <div className="eyebrow"><span className="live-dot" /> CITIZEN REPORT TRACKING</div>

@@ -134,7 +134,7 @@ The backend rejects the completion when the Haversine distance exceeds `WORKER_R
 
 Each mobile submission includes a client-generated 256-bit random receipt code. The backend stores only its SHA-256 hash alongside the report and returns the raw code once in the upload receipt; retries must reuse the same code. The replacement app displays the ticket number and receipt code after a successful upload. Citizens can open `/check` on the CivicPulse website and enter both values to check the latest `Submitted`, `In Progress`, or `Resolved` status and view the worker proof photo after resolution.
 
-The citizen APIs require the private code as a bearer token and do not provide report listings, original report images, GPS coordinates, worker identities, or admin/worker access:
+Citizens can use the **Track a submitted report** link on the website's front page, or open `/check` directly; this public page does not require an account login. The citizen APIs require the private code as a bearer token and do not provide report listings, original report images, GPS coordinates, worker identities, or admin/worker access:
 
 | Method | Endpoint | Purpose |
 |---|---|---|
